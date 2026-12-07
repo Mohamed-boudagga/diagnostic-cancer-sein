@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 import shap
 from flask import Flask, render_template, request, jsonify
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=".")
 
 # ---------- 1. Chargement du modèle (une seule fois, au démarrage du serveur) ----------
 contenu = joblib.load("modele.joblib")
