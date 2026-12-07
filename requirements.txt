@@ -6,3 +6,4 @@ pandas==3.0.5
 matplotlib==3.11.2
 shap==0.54.1
 joblib==1.6.0
+pyarrow==26.0.1
