@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Diagnostic cancer du sein - ANN Taguchi</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f4f6f8; color: #222; }
+    header { background: #8e2b2b; color: white; padding: 20px 40px; }
+    header h1 { margin: 0; font-size: 26px; }
+    header p { margin: 6px 0 0; opacity: .9; }
+    main { max-width: 1150px; margin: 25px auto; padding: 0 20px; }
+    .carte { background: white; border-radius: 10px; padding: 20px 25px; margin-bottom: 20px;
+             box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .avertissement { background: #eaf2fb; color: #1d4f80; padding: 10px 15px; border-radius: 6px; }
+    .onglets label { margin-right: 20px; font-weight: bold; cursor: pointer; }
+    .grille { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 20px; margin-top: 10px; }
+    .grille label { font-size: 12px; color: #555; display: block; }
+    .grille input { width: 100%; padding: 5px; box-sizing: border-box; }
+    select, button { padding: 8px 12px; font-size: 15px; }
+    button { background: #8e2b2b; color: white; border: none; border-radius: 6px; cursor: pointer; margin-top: 15px; }
+    .resultat { display: flex; gap: 30px; align-items: flex-start; }
+    .resultat .gauche { min-width: 260px; }
+    .proba { font-size: 42px; font-weight: bold; margin: 5px 0 15px; }
+    .maligne { background: #fdecea; color: #a32020; padding: 12px; border-radius: 6px; font-weight: bold; }
+    .benigne { background: #e8f6ec; color: #1e7a3b; padding: 12px; border-radius: 6px; font-weight: bold; }
+    .limite { background: #fff6e0; color: #8a5a00; padding: 10px; border-radius: 6px; margin-top: 10px; }
+    .resultat img { max-width: 100%; }
+    h3 { margin-top: 0; }
+    footer { text-align: center; color: #777; font-size: 13px; padding: 20px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>🩺 Aide au diagnostic du cancer du sein</h1>
+  <p>Réseau de neurones optimisé par la méthode de Taguchi, avec explication SHAP (XAI). Projet G6.</p>
+</header>
+
+<main>
+  <div class="carte">
+    <p class="avertissement">Outil pédagogique : il ne remplace pas l'avis d'un médecin.</p>
+
+    <form method="post">
+      <div class="onglets">
+        <label><input type="radio" name="mode" value="exemple" onclick="choisirMode()"
+               {% if mode == "exemple" %}checked{% endif %}> Patiente exemple</label>
+        <label><input type="radio" name="mode" value="manuel" onclick="choisirMode()"
+               {% if mode == "manuel" %}checked{% endif %}> Saisie manuelle</label>
+      </div>
+
+      <!-- Mode 1 : patiente de démonstration -->
+      <div id="bloc-exemple">
+        <p>Choisissez une des 86 patientes que le modèle n'a <b>jamais vues</b> pendant l'entraînement.</p>
+        <select name="numero">
+          {% for i in ids %}
+          <option value="{{ i }}" {% if i == numero %}selected{% endif %}>Patiente n°{{ i }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Mode 2 : saisie des 30 mesures -->
+      <div id="bloc-manuel">
+        <p>Saisissez les 30 mesures (valeurs médianes par défaut).</p>
+        <div class="grille">
+          {% for v in variables %}
+          <div>
+            <label for="{{ v }}">{{ v }}</label>
+            <input type="number" step="any" id="{{ v }}" name="{{ v }}" value="{{ '%.4f' % valeurs[v] }}">
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <button type="submit">Prédire</button>
+    </form>
+  </div>
+
+  {% if resultat %}
+  <div class="carte resultat">
+    <div class="gauche">
+      <h3>Résultat</h3>
+      <div>Probabilité de tumeur maligne</div>
+      <div class="proba">{{ resultat.probabilite_maligne }} %</div>
+      {% if resultat.prediction == "Maligne" %}
+        <div class="maligne">Prédiction : MALIGNE</div>
+      {% else %}
+        <div class="benigne">Prédiction : BÉNIGNE</div>
+      {% endif %}
+      {% if resultat.cas_limite %}
+        <div class="limite">⚠️ Cas limite : le modèle hésite. Un examen complémentaire est recommandé.</div>
+      {% endif %}
+      {% if diagnostic_reel %}
+        <p><b>Diagnostic réel :</b> {{ diagnostic_reel }}</p>
+      {% endif %}
+    </div>
+    <div>
+      <h3>Pourquoi cette décision ? (SHAP)</h3>
+      <p>En rouge : les variables qui poussent vers <b>maligne</b>. En bleu : celles qui poussent vers <b>bénigne</b>.</p>
+      <img src="data:image/png;base64,{{ image }}" alt="Explication SHAP">
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="carte">
+    <h3>À propos du modèle</h3>
+    <ul>
+      <li><b>Architecture :</b> 30 entrées → 30 neurones (tanh) → sortie ; optimiseur L-BFGS, régularisation L2 (alpha = 0.1), normalisation Yeo-Johnson</li>
+      <li><b>Choix des réglages :</b> méthode de Taguchi (tableau orthogonal L9)</li>
+      <li><b>Performances :</b> 97,6 % d'accuracy (30 runs), 97,7 % en validation croisée imbriquée</li>
+      <li><b>API :</b> <code>POST /api/predict</code> avec un JSON des 30 mesures</li>
+      <li><b>Article de référence :</b> Rahman et al. (2021), PeerJ Computer Science</li>
+    </ul>
+  </div>
+</main>
+
+<footer>G6 — Projet 1 : Artificial Neural Networks — Dataset Wisconsin Diagnostic Breast Cancer (UCI)</footer>
+
+<script>
+  // Affiche seulement le bloc du mode choisi
+  function choisirMode() {
+    const mode = document.querySelector('input[name="mode"]:checked').value;
+    document.getElementById("bloc-exemple").style.display = (mode === "exemple") ? "block" : "none";
+    document.getElementById("bloc-manuel").style.display = (mode === "manuel") ? "block" : "none";
+  }
+  choisirMode();
+</script>
+</body>
+</html>
